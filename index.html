@@ -1,103 +1,165 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Gate Control Terminal</title>
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ISACA New Delhi – CPE Event Dec'26 Scanner</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; text-align: center; margin: 0; padding: 20px; background: #f1f3f4; color: #3c4043; }
-    .container { max-width: 420px; margin: auto; background: white; padding: 24px; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); margin-top: 15px; }
-    h2 { color: #1a73e8; margin-top: 0; font-size: 22px; }
-    #video-container { position: relative; width: 100%; height: 280px; background: #000; border-radius: 12px; overflow: hidden; margin-bottom: 15px; }
-    video { width: 100%; height: 100%; object-fit: cover; }
-    .popup { display: none; padding: 16px; border-radius: 10px; color: white; font-weight: bold; font-size: 16px; margin-top: 15px; white-space: pre-line; box-shadow: 0 4px 10px rgba(0,0,0,0.15); animation: popUp 0.25s ease-out; }
-    .success { background: #137333; display: block; }
-    .warning { background: #b06000; display: block; }
-    .error { background: #c5221f; display: block; }
-    #loading-message { color: #5f6368; font-size: 14px; font-weight: 500; margin: 12px 0; }
-    @keyframes popUp { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+    body { background: #f0f4f8; color: #1e293b; display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 16px; }
+    .header { background: #003366; color: #fff; width: 100%; max-width: 480px; padding: 18px; border-radius: 12px 12px 0 0; text-align: center; }
+    .header h1 { font-size: 18px; font-weight: 700; }
+    .header p { font-size: 13px; opacity: 0.85; margin-top: 4px; }
+    .card { background: #fff; width: 100%; max-width: 480px; padding: 20px; border-radius: 0 0 12px 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    #reader { width: 100%; border-radius: 8px; overflow: hidden; background: #000; min-height: 260px; }
+    .manual-box { display: flex; gap: 8px; margin-top: 16px; }
+    .manual-box input { flex: 1; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; text-transform: uppercase; }
+    .manual-box button { background: #003366; color: #fff; border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .result-box { margin-top: 18px; padding: 16px; border-radius: 10px; display: none; text-align: center; }
+    .result-box.loading { display: block; background: #e2e8f0; color: #334155; }
+    .result-box.success { display: block; background: #dcfce7; border: 2px solid #16a34a; color: #14532d; }
+    .result-box.duplicate { display: block; background: #fef3c7; border: 2px solid #d97706; color: #78350f; }
+    .result-box.invalid { display: block; background: #fee2e2; border: 2px solid #dc2626; color: #7f1d1d; }
+    .result-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+    .result-details { font-size: 14px; line-height: 1.5; }
+    .btn-next { margin-top: 14px; background: #0f172a; color: #fff; border: none; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; width: 100%; }
   </style>
 </head>
 <body>
 
-  <div class="container">
-    <h2>Gate Operations Terminal</h2>
-    <p id="loading-message">🎬 Initializing camera hardware...</p>
-    <div id="video-container">
-      <video id="preview" autoplay playsinline></video>
+  <div class="header">
+    <h1>ISACA New Delhi Chapter</h1>
+    <p>CPE Event December'26 • Gate Check-In Scanner</p>
+  </div>
+
+  <div class="card">
+    <div id="reader"></div>
+
+    <div class="manual-box">
+      <input type="text" id="manualInput" placeholder="Enter Ticket ID (e.g. ISACA-DEC26-0001)" />
+      <button onclick="manualVerify()">Verify</button>
     </div>
-    <div id="status-box" class="popup"></div>
+
+    <div id="resultBox" class="result-box">
+      <div id="resultTitle" class="result-title"></div>
+      <div id="resultDetails" class="result-details"></div>
+      <button class="btn-next" onclick="resumeScanner()">Scan Next Attendee</button>
+    </div>
   </div>
 
   <script>
-    // -------------------------------------------------------------
-    // PASTE YOUR /exec WEB APP URL HERE INSIDE THE QUOTES
-    // -------------------------------------------------------------
-    const GOOGLE_SCRIPT_API_URL = "https://script.google.com/macros/s/AKfycbz-dGg_r1UNu-tGYXP4ktrQmAuDkGkygBBniersB49fkQJp3vpfAfcet-LhQg_7FZ2R6g/exec";
+    // =========================================================
+    // REPLACE ONLY THE URL BELOW WITH YOUR /exec WEB APP URL
+    // =========================================================
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz-dGg_r1UNu-tGYXP4ktrQmAuDkGkygBBniersB49fkQJp3vpfAfcet-LhQg_7FZ2R6g/exec";
 
-    const video = document.getElementById('preview');
-    const loadingMessage = document.getElementById('loading-message');
-    const statusBox = document.getElementById('status-box');
+    let html5QrCode;
     let isProcessing = false;
 
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }).then(stream => {
-      video.srcObject = stream;
-      loadingMessage.innerText = "📷 Camera active. Scan ticket QR code.";
-      requestAnimationFrame(tick);
-    }).catch(err => {
-      loadingMessage.innerText = "❌ Error: Camera access denied. Check browser permissions.";
-    });
-
-    function tick() {
-      if (video.readyState === video.HAVE_ENOUGH_DATA && !isProcessing) {
-        const canvas = document.createElement("canvas");
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        
-        const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: "dontInvert" });
-        
-        if (code && code.data.trim().startsWith("EVNT-")) {
-          processTicket(code.data.trim());
-        }
-      }
-      requestAnimationFrame(tick);
+    function playBeep(type) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = type === "success" ? 880 : 300;
+        osc.type = type === "success" ? "sine" : "sawtooth";
+        osc.start();
+        gain.gain.exponentialRampToValueAtTime(0.00001, ctx.currentTime + 0.25);
+        osc.stop(ctx.currentTime + 0.25);
+      } catch (e) {}
     }
 
-    function processTicket(ticketId) {
+    function verifyTicket(ticketId) {
+      if (!ticketId || isProcessing) return;
       isProcessing = true;
-      loadingMessage.innerText = "⚡ Checking registration database...";
-      
-      fetch(`${GOOGLE_SCRIPT_API_URL}?id=${encodeURIComponent(ticketId)}`)
-        .then(response => response.text())
-        .then(text => {
-          statusBox.className = "popup"; 
-          
-          if (text.includes("✅")) {
-            statusBox.classList.add("success");
-          } else if (text.includes("⚠️")) {
-            statusBox.classList.add("warning");
+
+      const cleanId = ticketId.trim().toUpperCase();
+      const box = document.getElementById("resultBox");
+      const title = document.getElementById("resultTitle");
+      const details = document.getElementById("resultDetails");
+
+      box.className = "result-box loading";
+      title.textContent = "Verifying Ticket...";
+      details.textContent = cleanId;
+
+      const requestUrl = `${SCRIPT_URL}?ticketId=${encodeURIComponent(cleanId)}`;
+
+      fetch(requestUrl)
+        .then(res => res.json())
+        .then(data => {
+          if (data.status === "success") {
+            playBeep("success");
+            box.className = "result-box success";
+            title.textContent = "✅ Check-In Approved";
+            details.innerHTML = `
+              <strong>Name:</strong> ${data.name}<br>
+              <strong>ISACA ID:</strong> ${data.isacaId}<br>
+              <strong>Ticket:</strong> ${cleanId}
+            `;
+          } else if (data.status === "duplicate") {
+            playBeep("error");
+            box.className = "result-box duplicate";
+            title.textContent = "⚠️ Already Checked In";
+            details.innerHTML = `
+              <strong>Name:</strong> ${data.name}<br>
+              <strong>ISACA ID:</strong> ${data.isacaId}<br>
+              <strong>Scanned At:</strong> ${new Date(data.timestamp).toLocaleTimeString()}
+            `;
           } else {
-            statusBox.classList.add("error");
+            playBeep("error");
+            box.className = "result-box invalid";
+            title.textContent = "❌ Invalid Ticket";
+            details.textContent = data.message || "Ticket ID not found or unverified.";
           }
-          
-          statusBox.textContent = text;
-          loadingMessage.innerText = "📷 Ready for next scan.";
-          
-          setTimeout(() => {
-            statusBox.className = "popup";
-            isProcessing = false;
-          }, 3500);
         })
         .catch(err => {
-          statusBox.className = "popup error";
-          statusBox.textContent = "❌ Network Error communicating with Google Sheet.";
-          setTimeout(() => { statusBox.className = "popup"; isProcessing = false; }, 3500);
+          playBeep("error");
+          box.className = "result-box invalid";
+          title.textContent = "⚠️ Connection Error";
+          details.textContent = "Could not reach Google Sheet. Check internet or Web App URL.";
         });
     }
+
+    function manualVerify() {
+      const val = document.getElementById("manualInput").value;
+      if (val) {
+        if (html5QrCode && html5QrCode.isScanning) {
+          html5QrCode.pause(true);
+        }
+        verifyTicket(val);
+      }
+    }
+
+    function resumeScanner() {
+      isProcessing = false;
+      document.getElementById("resultBox").className = "result-box";
+      document.getElementById("manualInput").value = "";
+      if (html5QrCode) {
+        try { html5QrCode.resume(); } catch (e) {}
+      }
+    }
+
+    window.addEventListener("load", () => {
+      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        (decodedText) => {
+          if (!isProcessing) {
+            html5QrCode.pause(true);
+            verifyTicket(decodedText);
+          }
+        },
+        () => {}
+      ).catch(err => {
+        document.getElementById("resultBox").className = "result-box invalid";
+        document.getElementById("resultTitle").textContent = "Camera Access Blocked";
+        document.getElementById("resultDetails").textContent = "Please allow camera permissions in browser settings or use manual Ticket ID entry below.";
+      });
+    });
   </script>
 </body>
 </html>
